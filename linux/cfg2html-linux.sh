@@ -11,7 +11,7 @@
 #
 # @(#) $Id: cfg2html-linux.sh,v 6.72 2024/04/01 20:23:22 ralph Exp $
 # -----------------------------------------------------------------------------------------
-# (c) 1997-2025 by Ralph Roth  -*- http://rose.rult.at -*-  Coding: ISO-8859-15
+# (c) 1997-2027 by Ralph Roth  -*- http://rose.rult.at -*-  Coding: ISO-8859-15
 
 
 #  If you change this script, please mark your changes with for example
@@ -2200,26 +2200,44 @@ then # else skip to next paragraph
       exec_command "grep -vE '^#|^ *$' /etc/init.d/boot.local" "Additional Kernel Parameters init.d/boot.local"
     fi
 
-    if [ -x /sbin/sysctl ] ; then ##  11.01.2010, 10:44 modified by Ralph Roth
+    # check for multiple locations for settings as per sysctl.conf manpage
+    ## TODO: This is super ugly and re-undant! Also GNU sort -t= is not available on all platforms (e.g. POP-OS 26.04)
+    if [ -x /sbin/sysctl ] ; then ##  18.Dec.2026 rewritten by Ralph Roth
       exec_command "/sbin/sysctl -a 2> /dev/null | sort -u | column -c ${CFG_TEXTWIDTH}" "Configured Kernel variables at runtime"  ## rr, 20120212 # added column # modified on 20240119 by edrulrd
       # check for multiple locations for settings as per sysctl.conf manpage
-      if [ "$(cat /etc/sysctl.d/*.conf  \
-                  /run/sysctl.d/*.conf \
-                  /usr/local/lib/sysctl.d/*.conf \
-                  /usr/lib/sysctl.d/*.conf \
-                  /lib/sysctl.d/*.conf \
-                  /etc/sysctl.conf 2> /dev/null |
-             grep -c -vE "^( |	)*#|^( |	)*$" )" -gt 0 ] ; then # any uncoomented settings exist? # added on 20250208 by edrulrd
-         exec_command "cat /etc/sysctl.d/*.conf \
-                           /run/sysctl.d/*.conf \
-                           /usr/local/lib/sysctl.d/*.conf \
-                           /usr/lib/sysctl.d/*.conf \
-                           /lib/sysctl.d/*.conf \
-                           /etc/sysctl.conf 2> /dev/null |
-                       grep -vE '^( |	)*#|^( |	)*$' |
-                       sort -t= -u -k 1,1" "Configured Kernel variables in sysctl.conf files" # get the 1st setting found in the files # modified on 20250208 by edrulrd
+      sysctl_cmd='cat /etc/sysctl.d/*.conf /run/sysctl.d/*.conf /usr/local/lib/sysctl.d/*.conf /usr/lib/sysctl.d/*.conf /lib/sysctl.d/*.conf /etc/sysctl.conf 2> /dev/null | grep -vE "^[[:space:]]*(#|$)" | awk -F= "{ k=\$1; sub(/^[[:space:]]+|[[:space:]]+$/, \"\", k); if (!(seen[k]++)) print }"'
+      if eval "$sysctl_cmd" | grep -q . ; then
+        exec_command "$sysctl_cmd" "Configured Kernel variables in sysctl.conf files" # first occurrence per key in file order
       fi
     fi
+
+    # if [ -x /sbin/sysctl ] ; then ##  11.01.2010, 10:44 modified by Ralph Roth
+    #   exec_command "/sbin/sysctl -a 2> /dev/null | sort -u | column -c ${CFG_TEXTWIDTH}" "Configured Kernel variables at runtime"  ## rr, 20120212 # added column # modified on 20240119 by edrulrd
+    #   # check for multiple locations for settings as per sysctl.conf manpage
+    #   sysctl_conf_entries=$(
+    #     cat /etc/sysctl.d/*.conf \
+    #         /run/sysctl.d/*.conf \
+    #         /usr/local/lib/sysctl.d/*.conf \
+    #         /usr/lib/sysctl.d/*.conf \
+    #         /lib/sysctl.d/*.conf \
+    #         /etc/sysctl.conf 2> /dev/null |
+    #       grep -vE '^[[:space:]]*(#|$)' |
+    #       awk -F= '
+    #         {
+    #           key = $1
+    #           sub(/^[[:space:]]+|[[:space:]]+$/, "", key)
+    #           if (!(key in seen)) {
+    #             seen[key] = 1
+    #             print
+    #           }
+    #         }
+    #       '
+    #   )
+    #   if [ -n "$sysctl_conf_entries" ] ; then
+    #     sysctl_conf_quoted=$(printf '%s' "$sysctl_conf_entries" | sed "s/'/'\\\\''/g")
+    #     exec_command "printf '%s\n' '${sysctl_conf_quoted}'" "Configured Kernel variables in sysctl.conf files" # first occurrence per key in file order
+    #   fi
+    # fi
 
     # Added by Dusan Baljevic on 15 July 2013
     #
